@@ -1,7 +1,14 @@
 //! TP5 : simulations reproductibles et Minimax parallele.
 use super::*;
 use rayon::prelude::*;
-use std::{cmp::Reverse, hint::black_box, ops::Range, sync::{Arc, Mutex}, thread, time::{Duration, Instant}};
+use std::{
+    cmp::Reverse,
+    hint::black_box,
+    ops::Range,
+    sync::{Arc, Mutex},
+    thread,
+    time::{Duration, Instant},
+};
 
 type Position = (usize, usize);
 
@@ -36,7 +43,26 @@ impl Statistics {
 
 // Exercice 1.1 : une partie sans affichage, avec deux strategies du TP4.
 fn simulate_game(seed: u64) -> GameState {
-    todo!("Exercice 1.1 : simuler une partie sans affichage")
+    let mut game = TicTacToe::new(
+        Box::new(RandomStrategy::with_seed(seed)),
+        Box::new(RandomStrategy::with_seed(seed ^ 0x9E3779B97F4A7C15)),
+    );
+
+    while game.state() == GameState::InProgress {
+        let (row, col) = game
+            .request_move()
+            .expect("IA sans E/S")
+            .expect("Coup disponible");
+
+        game.board
+            .play(row, col, game.current_player)
+            .expect("Coup legal");
+
+        game.current_player = game.current_player.other();
+        game.turn += 1;
+    }
+
+    game.state()
 }
 
 // Exercice 1.2 : une graine par numero de partie, independante du thread.
@@ -49,13 +75,17 @@ fn simulate_sequential(games: usize) -> Statistics {
 fn split_work(games: usize, workers: usize) -> Vec<Range<usize>> {
     assert!(workers > 0);
     let workers = workers.min(games);
-    if workers == 0 { return Vec::new(); }
+    if workers == 0 {
+        return Vec::new();
+    }
     let (q, r) = (games / workers, games % workers);
-    (0..workers).map(|w| {
-        let start = w * q + w.min(r);
-        let len = q + if w < r { 1 } else { 0 };
-        start..start + len
-    }).collect()
+    (0..workers)
+        .map(|w| {
+            let start = w * q + w.min(r);
+            let len = q + if w < r { 1 } else { 0 };
+            start..start + len
+        })
+        .collect()
 }
 
 // Exercice 2 : chaque thread possede ses statistiques, fusion apres join.
@@ -81,14 +111,19 @@ fn minimax(board: &Board, current: Player, root: Player, depth: usize) -> i32 {
         let value = 10 + depth as i32;
         return if winner == root { value } else { -value };
     }
-    if depth == 0 || board.is_full() { return 0; }
+    if depth == 0 || board.is_full() {
+        return 0;
+    }
     let scores = board.available_moves().into_iter().map(|(row, col)| {
         let mut next = board.clone();
         next.play(row, col, current).expect("coup legal");
         minimax(&next, current.other(), root, depth - 1)
     });
-    if current == root { scores.max().expect("coup disponible") }
-    else { scores.min().expect("coup disponible") }
+    if current == root {
+        scores.max().expect("coup disponible")
+    } else {
+        scores.min().expect("coup disponible")
+    }
 }
 
 fn score_move(board: &Board, player: Player, pos: Position, depth: usize) -> i32 {
@@ -99,34 +134,50 @@ fn score_move(board: &Board, player: Player, pos: Position, depth: usize) -> i32
 
 // Fourni : departage stable, plus petit couple (ligne, colonne) a score egal.
 fn best_move(scores: Vec<(Position, i32)>) -> Option<Position> {
-    scores.into_iter().max_by_key(|&(pos, score)| (score, Reverse(pos)))
+    scores
+        .into_iter()
+        .max_by_key(|&(pos, score)| (score, Reverse(pos)))
         .map(|(pos, _)| pos)
 }
 
-pub(super) struct MinimaxStrategy { pub(super) depth: usize }
+pub(super) struct MinimaxStrategy {
+    pub(super) depth: usize,
+}
 
 impl Strategy for MinimaxStrategy {
     fn choose_move(&mut self, board: &Board, player: Player) -> io::Result<Option<Position>> {
-        if board.winner().is_some() || board.is_full() { return Ok(None); }
+        if board.winner().is_some() || board.is_full() {
+            return Ok(None);
+        }
         let depth = self.depth.clamp(1, 9);
-        let scores = board.available_moves().iter().map(|&pos| {
-            (pos, score_move(board, player, pos, depth))
-        }).collect();
+        let scores = board
+            .available_moves()
+            .iter()
+            .map(|&pos| (pos, score_move(board, player, pos, depth)))
+            .collect();
         Ok(best_move(scores))
     }
-    fn name(&self) -> &'static str { "Minimax sequentiel" }
+    fn name(&self) -> &'static str {
+        "Minimax sequentiel"
+    }
 }
 
-pub(super) struct ParallelMinimaxStrategy { pub(super) depth: usize }
+pub(super) struct ParallelMinimaxStrategy {
+    pub(super) depth: usize,
+}
 
 impl Strategy for ParallelMinimaxStrategy {
     fn choose_move(&mut self, board: &Board, player: Player) -> io::Result<Option<Position>> {
-        if board.winner().is_some() || board.is_full() { return Ok(None); }
+        if board.winner().is_some() || board.is_full() {
+            return Ok(None);
+        }
         let depth = self.depth.clamp(1, 9);
         // Exercice 5 : seules les branches a la racine sont paralleles.
         todo!("Exercice 5 : evaluer les coups a la racine en parallele")
     }
-    fn name(&self) -> &'static str { "Minimax parallele" }
+    fn name(&self) -> &'static str {
+        "Minimax parallele"
+    }
 }
 
 // Infrastructure de mesure FOURNIE (EX6).
@@ -155,7 +206,10 @@ fn report(name: &str, time: Duration, baseline: Option<Duration>, workers: usize
     if let Some(base) = baseline {
         if !time.is_zero() {
             let speedup = base.as_secs_f64() / time.as_secs_f64();
-            print!("  S={speedup:.3}  E={:.1}%", speedup / workers as f64 * 100.0);
+            print!(
+                "  S={speedup:.3}  E={:.1}%",
+                speedup / workers as f64 * 100.0
+            );
         }
     }
     println!();
@@ -168,7 +222,10 @@ fn input_error(message: &str) -> io::Error {
 fn positive(arg: Option<&String>, default: usize) -> io::Result<usize> {
     match arg {
         None => Ok(default),
-        Some(s) => s.parse::<usize>().ok().filter(|&n| n > 0)
+        Some(s) => s
+            .parse::<usize>()
+            .ok()
+            .filter(|&n| n > 0)
             .ok_or_else(|| input_error("Entier strictement positif attendu")),
     }
 }
@@ -182,13 +239,20 @@ pub(super) fn run_cli(args: &[String]) -> io::Result<()> {
     if !matches!(command, "tournoi" | "minimax") {
         return Err(input_error("Commande inconnue. Utilisez --help."));
     }
-    let default_workers = thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    let default_workers = thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1);
     let count = positive(args.get(1), if command == "tournoi" { 100_000 } else { 12 })?;
     let workers = positive(args.get(2), default_workers)?;
     // Pool initialise hors mesure ; meme nombre de threads que les versions natives.
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(workers).build()
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(workers)
+        .build()
         .map_err(io::Error::other)?;
-    println!("{} threads demandes ; parallelisme disponible : {}", workers, default_workers);
+    println!(
+        "{} threads demandes ; parallelisme disponible : {}",
+        workers, default_workers
+    );
     println!("Medianes de 3 executions ; utilisez --release.");
     if command == "tournoi" {
         let mode = args.get(3).map(String::as_str).unwrap_or("all");
@@ -198,7 +262,9 @@ pub(super) fn run_cli(args: &[String]) -> io::Result<()> {
         let mut baseline = None;
         let mut expected = None;
         for name in ["seq", "threads", "mutex", "rayon"] {
-            if mode != "all" && mode != name { continue; }
+            if mode != "all" && mode != name {
+                continue;
+            }
             let (stats, duration) = measure(|| match name {
                 "seq" => simulate_sequential(count),
                 "threads" => simulate_threads(count, workers),
@@ -207,11 +273,22 @@ pub(super) fn run_cli(args: &[String]) -> io::Result<()> {
                 _ => unreachable!(),
             });
             assert_eq!(stats.total(), count);
-            if let Some(expected) = expected { assert_eq!(stats, expected); }
-            else { expected = Some(stats); }
+            if let Some(expected) = expected {
+                assert_eq!(stats, expected);
+            } else {
+                expected = Some(stats);
+            }
             report(name, duration, baseline, workers);
-            println!("  X={} O={} nuls={} total={}", stats.wins_x, stats.wins_o, stats.draws, stats.total());
-            if name == "seq" { baseline = Some(duration); }
+            println!(
+                "  X={} O={} nuls={} total={}",
+                stats.wins_x,
+                stats.wins_o,
+                stats.draws,
+                stats.total()
+            );
+            if name == "seq" {
+                baseline = Some(duration);
+            }
         }
     } else {
         let depth = positive(args.get(3), 9)?;
@@ -223,23 +300,43 @@ pub(super) fn run_cli(args: &[String]) -> io::Result<()> {
         let mut expected = None;
         let mut baseline = None;
         for name in ["seq", "parallel"] {
-            if mode != "all" && mode != name { continue; }
+            if mode != "all" && mode != name {
+                continue;
+            }
             let workload = || {
                 let mut strategy: Box<dyn Strategy> = if name == "seq" {
                     Box::new(MinimaxStrategy { depth })
-                } else { Box::new(ParallelMinimaxStrategy { depth }) };
-                (0..count).map(|_| {
-                    strategy.choose_move(black_box(&board), Player::X).expect("IA sans E/S")
-                }).collect::<Vec<_>>()
+                } else {
+                    Box::new(ParallelMinimaxStrategy { depth })
+                };
+                (0..count)
+                    .map(|_| {
+                        strategy
+                            .choose_move(black_box(&board), Player::X)
+                            .expect("IA sans E/S")
+                    })
+                    .collect::<Vec<_>>()
             };
             let (moves, duration) = measure(|| {
-                if name == "seq" { workload() } else { pool.install(workload) }
+                if name == "seq" {
+                    workload()
+                } else {
+                    pool.install(workload)
+                }
             });
-            if let Some(ref previous) = expected { assert_eq!(&moves, previous); }
-            else { expected = Some(moves.clone()); }
+            if let Some(ref previous) = expected {
+                assert_eq!(&moves, previous);
+            } else {
+                expected = Some(moves.clone());
+            }
             report(name, duration, baseline, workers);
-            println!("  profondeur={depth}, recherches={count}, premier coup={:?}", moves[0]);
-            if name == "seq" { baseline = Some(duration); }
+            println!(
+                "  profondeur={depth}, recherches={count}, premier coup={:?}",
+                moves[0]
+            );
+            if name == "seq" {
+                baseline = Some(duration);
+            }
         }
     }
     Ok(())
@@ -313,8 +410,20 @@ mod tests {
     #[test]
     fn terminal_minimax_has_no_move() {
         let mut board = Board::new();
-        for col in 0..3 { board.play(0, col, Player::X).unwrap(); }
-        assert_eq!(MinimaxStrategy { depth: 9 }.choose_move(&board, Player::O).unwrap(), None);
-        assert_eq!(ParallelMinimaxStrategy { depth: 9 }.choose_move(&board, Player::O).unwrap(), None);
+        for col in 0..3 {
+            board.play(0, col, Player::X).unwrap();
+        }
+        assert_eq!(
+            MinimaxStrategy { depth: 9 }
+                .choose_move(&board, Player::O)
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            ParallelMinimaxStrategy { depth: 9 }
+                .choose_move(&board, Player::O)
+                .unwrap(),
+            None
+        );
     }
 }

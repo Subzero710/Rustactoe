@@ -1,5 +1,5 @@
-use std::io::{self, Write};
 use rand::{rngs::StdRng, RngExt, SeedableRng};
+use std::io::{self, Write};
 
 // TP5 - Morpion : reprise du moteur et des strategies du TP4.
 mod tp5;
@@ -137,28 +137,31 @@ impl Board {
     fn matching_player(a: Cell, b: Cell, c: Cell) -> Option<Player> {
         match (a, b, c) {
             (Cell::Occupied(p1), Cell::Occupied(p2), Cell::Occupied(p3))
-                if p1 == p2 && p2 == p3 => Some(p1),
+                if p1 == p2 && p2 == p3 =>
+            {
+                Some(p1)
+            }
             _ => None,
         }
     }
 
     fn winner(&self) -> Option<Player> {
         for i in 0..3 {
-            if let Some(player) = Self::matching_player(
-                self.grid[i][0], self.grid[i][1], self.grid[i][2],
-            ) {
+            if let Some(player) =
+                Self::matching_player(self.grid[i][0], self.grid[i][1], self.grid[i][2])
+            {
                 return Some(player);
             }
-            if let Some(player) = Self::matching_player(
-                self.grid[0][i], self.grid[1][i], self.grid[2][i],
-            ) {
+            if let Some(player) =
+                Self::matching_player(self.grid[0][i], self.grid[1][i], self.grid[2][i])
+            {
                 return Some(player);
             }
         }
 
-        if let Some(player) = Self::matching_player(
-            self.grid[0][0], self.grid[1][1], self.grid[2][2],
-        ) {
+        if let Some(player) =
+            Self::matching_player(self.grid[0][0], self.grid[1][1], self.grid[2][2])
+        {
             return Some(player);
         }
         Self::matching_player(self.grid[0][2], self.grid[1][1], self.grid[2][0])
@@ -193,8 +196,7 @@ impl Board {
 // Ok(None) signifie : fin de la saisie (EOF) ou aucun coup possible.
 // Un Err represente ici uniquement une erreur d'entree-sortie.
 trait Strategy {
-    fn choose_move(&mut self, board: &Board, player: Player)
-        -> io::Result<Option<(usize, usize)>>;
+    fn choose_move(&mut self, board: &Board, player: Player) -> io::Result<Option<(usize, usize)>>;
 
     fn name(&self) -> &'static str {
         "Strategie"
@@ -204,9 +206,11 @@ trait Strategy {
 struct HumanStrategy;
 
 impl Strategy for HumanStrategy {
-    fn choose_move(&mut self, _board: &Board, player: Player)
-        -> io::Result<Option<(usize, usize)>>
-    {
+    fn choose_move(
+        &mut self,
+        _board: &Board,
+        player: Player,
+    ) -> io::Result<Option<(usize, usize)>> {
         loop {
             print!("Joueur {} : votre coup (A1-C3) : ", player.symbol());
             io::stdout().flush()?;
@@ -235,19 +239,25 @@ struct RandomStrategy {
 impl RandomStrategy {
     fn new() -> Self {
         // Graine aleatoire : les parties varient a chaque execution.
-        Self { rng: rand::make_rng() }
+        Self {
+            rng: rand::make_rng(),
+        }
     }
 
     fn with_seed(seed: u64) -> Self {
         // Graine fixe : utile pour les tests unitaires.
-        Self { rng: StdRng::seed_from_u64(seed) }
+        Self {
+            rng: StdRng::seed_from_u64(seed),
+        }
     }
 }
 
 impl Strategy for RandomStrategy {
-    fn choose_move(&mut self, board: &Board, _player: Player)
-        -> io::Result<Option<(usize, usize)>>
-    {
+    fn choose_move(
+        &mut self,
+        board: &Board,
+        _player: Player,
+    ) -> io::Result<Option<(usize, usize)>> {
         let positions = board.available_moves();
         if positions.is_empty() {
             return Ok(None);
@@ -265,14 +275,13 @@ impl Strategy for RandomStrategy {
 struct SmartStrategy;
 
 impl Strategy for SmartStrategy {
-    fn choose_move(&mut self, board: &Board, player: Player)
-        -> io::Result<Option<(usize, usize)>>
-    {
+    fn choose_move(&mut self, board: &Board, player: Player) -> io::Result<Option<(usize, usize)>> {
         let positions = board.available_moves();
         for candidate_player in [player, player.other()] {
             for &(row, col) in &positions {
                 let mut simulation = Board { grid: board.grid };
-                simulation.play(row, col, candidate_player)
+                simulation
+                    .play(row, col, candidate_player)
                     .expect("une position libre ne peut pas etre refusee");
                 if simulation.winner() == Some(candidate_player) {
                     return Ok(Some((row, col)));
@@ -289,7 +298,6 @@ impl Strategy for SmartStrategy {
         "Ordinateur strategique"
     }
 }
-
 
 struct TicTacToe {
     turn: u8,
@@ -338,7 +346,11 @@ impl TicTacToe {
             // Une partie.
             loop {
                 println!("{}", "*".repeat(20));
-                let index = if self.current_player == Player::X { 0 } else { 1 };
+                let index = if self.current_player == Player::X {
+                    0
+                } else {
+                    1
+                };
                 println!(
                     "Tour {} : joueur {} ({})",
                     self.turn,
@@ -397,7 +409,9 @@ impl TicTacToe {
 
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if !args.is_empty() { return tp5::run_cli(&args); }
+    if !args.is_empty() {
+        return tp5::run_cli(&args);
+    }
     println!("Choisissez un mode de jeu :");
     println!("  1 - Humain contre humain");
     println!("  2 - Humain contre ordinateur aleatoire");
@@ -562,5 +576,4 @@ mod tests {
         assert_eq!(smart.choose_move(&board, Player::X).unwrap(), Some((0, 2)));
         assert_eq!(smart.choose_move(&board, Player::O).unwrap(), Some((0, 2)));
     }
-
 }

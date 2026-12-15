@@ -67,13 +67,13 @@ fn simulate_game(seed: u64) -> GameState {
 
 // Exercice 1.2 : une graine par numero de partie, independante du thread.
 fn simulate_sequential(games: usize) -> Statistics {
-        let mut stats = Statistics::default();
+    let mut stats = Statistics::default();
 
-        for i in 0..games {
-            stats.record(simulate_game(i as u64));
-        }
+    for i in 0..games {
+        stats.record(simulate_game(i as u64));
+    }
 
-        stats
+    stats
 }
 
 // Fourni : partage exact, y compris si games % workers != 0.

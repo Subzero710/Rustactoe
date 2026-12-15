@@ -96,7 +96,24 @@ fn split_work(games: usize, workers: usize) -> Vec<Range<usize>> {
 
 // Exercice 2 : chaque thread possede ses statistiques, fusion apres join.
 fn simulate_threads(games: usize, workers: usize) -> Statistics {
-    todo!("Exercice 2 : creer les threads, puis fusionner leurs resultats")
+        let mut handles = Vec::new();
+
+        for range in split_work(games, workers) {
+            handles.push(thread::spawn(move || {
+                let mut local = Statistics::default();
+                for i in range {
+                    local.record(simulate_game(i as u64));
+                }
+                local
+            }));
+        }
+
+        let mut stats = Statistics::default();
+        for handle in handles {
+            stats = stats.merge(handle.join().expect("thread en erreur"));
+        }
+
+        stats
 }
 
 // Exercice 3 : architecture volontairement plus synchronisee (un verrou par partie).

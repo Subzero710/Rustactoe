@@ -118,7 +118,28 @@ fn simulate_threads(games: usize, workers: usize) -> Statistics {
 
 // Exercice 3 : architecture volontairement plus synchronisee (un verrou par partie).
 fn simulate_mutex(games: usize, workers: usize) -> Statistics {
-    todo!("Exercice 3 : partager les statistiques avec Arc et Mutex")
+        let shared = Arc::new(Mutex::new(Statistics::default()));
+        let mut handles = Vec::new();
+
+        for range in split_work(games, workers) {
+            let shared = Arc::clone(&shared);
+
+            handles.push(thread::spawn(move || {
+                for i in range {
+                    let state = simulate_game(i as u64);
+                    shared.lock()
+                        .expect("mutex empoisonne")
+                        .record(state);
+                }
+            }));
+        }
+
+        for handle in handles {
+            handle.join().expect("thread en erreur");
+        }
+
+        let stats = *shared.lock().expect("mutex empoisonne");
+        stats
 }
 
 // Exercice 4 : Rayon utilise le pool configure par le programme appelant.
